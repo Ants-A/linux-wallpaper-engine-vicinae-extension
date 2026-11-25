@@ -1,9 +1,9 @@
-import { Grid, ActionPanel, Action, showToast, Toast, closeMainWindow, environment } from "@vicinae/api";
-import { readdirSync, readFileSync, existsSync, mkdirSync, writeFileSync } from "fs";
+import { Grid, ActionPanel, Action, Alert, confirmAlert, showToast, Toast, closeMainWindow, environment } from "@vicinae/api";
+import { readdirSync, readFileSync, existsSync, mkdirSync, writeFileSync, rmSync } from "fs";
 import { join } from "path";
 import { homedir } from "os";
 import { spawn } from "child_process";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { findWorkshopPath } from "./steam";
 import { checkDependencies } from "./dependencies";
 
@@ -60,8 +60,27 @@ async function apply(w: Wallpaper, mode: "duplicate" | "extend", performance: Pe
 }
 
 export default function Command() {
-  const items = useMemo(loadWallpapers, []);
+  const [items, setItems] = useState(loadWallpapers);
   const [performance, setPerformance] = useState<PerformanceMode>(loadPerformance);
+
+  async function remove(w: Wallpaper) {
+    if (!/^\d+$/.test(w.id)) {
+      await showToast({ style: Toast.Style.Failure, title: "Cannot remove wallpaper", message: "Invalid Workshop item ID" });
+      return;
+    }
+    const steam = spawn("steam", [`steam://url/CommunityFilePage/${w.id}`], { detached: true, stdio: "ignore" });
+    steam.on("error", (error) => showToast({ style: Toast.Style.Failure, title: "Could not open Steam", message: error.message }));
+    steam.unref();
+    const confirmed = await confirmAlert({ title: `Remove ${w.title}?`, message: "Unsubscribe on the Steam Workshop page first, then confirm to delete the local files.", primaryAction: { title: "I unsubscribed — delete files", style: Alert.ActionStyle.Destructive } });
+    if (!confirmed) return;
+    try {
+      rmSync(w.dir, { recursive: true, force: true });
+      setItems((current) => current.filter((item) => item.id !== w.id));
+      await showToast({ style: Toast.Style.Success, title: "Wallpaper removed", message: w.title });
+    } catch (error) {
+      await showToast({ style: Toast.Style.Failure, title: "Could not delete wallpaper", message: String(error) });
+    }
+  }
 
   function updatePerformance(value: string) {
     const mode: PerformanceMode = value === "potato" || value === "low" || value === "high" ? value : "medium";
@@ -91,6 +110,7 @@ export default function Command() {
             <ActionPanel>
               <Action title="Set Wallpaper on All Monitors" onAction={() => apply(w, "duplicate", performance)} />
               <Action title="Extend Across All Monitors" onAction={() => apply(w, "extend", performance)} />
+              <Action title="Remove Wallpaper" onAction={() => remove(w)} />
             </ActionPanel>
           }
         />
