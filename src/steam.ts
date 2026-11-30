@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "fs";
+import { existsSync, readFileSync, readdirSync } from "fs";
 import { homedir } from "os";
 import { join, resolve } from "path";
 
@@ -40,4 +40,17 @@ export function findWallpaperEngineAssets(): string | undefined {
 
 export function findWallpaperEngineLibrary(): string | undefined {
   return libraryPaths().find((library) => existsSync(join(library, "steamapps/common/wallpaper_engine")));
+}
+
+// Local Workshop folders are the available record of wallpapers on this machine.
+export function localWallpaperIds(): Set<string> {
+  const ids = new Set<string>();
+  for (const library of libraryPaths()) {
+    try {
+      for (const entry of readdirSync(join(library, "steamapps/workshop/content", APP_ID), { withFileTypes: true })) {
+        if (entry.isDirectory() && /^\d+$/.test(entry.name)) ids.add(entry.name);
+      }
+    } catch { /* This library may not contain Workshop wallpapers. */ }
+  }
+  return ids;
 }

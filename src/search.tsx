@@ -5,7 +5,7 @@ import { join } from "path";
 import { homedir } from "os";
 import { useEffect, useState } from "react";
 import { checkDependencies } from "./dependencies";
-import { APP_ID, findWallpaperEngineLibrary, findWorkshopPath } from "./steam";
+import { APP_ID, findWallpaperEngineLibrary, findWorkshopPath, localWallpaperIds } from "./steam";
 
 const GRID_COLUMNS = 4;
 const STEAMCMD_HOME = join(homedir(), ".steam/steamcmd");
@@ -292,6 +292,7 @@ export default function Command() {
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<Item[]>([]);
   const [page, setPage] = useState(1);
+  const [lastPage, setLastPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
   const [hideAnime, setHideAnime] = useState(false);
   const [performance, setPerformance] = useState<PerformanceMode>(loadPerformance);
@@ -306,10 +307,19 @@ export default function Command() {
       setLoading(true);
       setError("");
       try {
-        const result = await searchWorkshop(term, hideAnime, false, page);
+        const localIds = localWallpaperIds();
+        let result = await searchWorkshop(term, hideAnime, false, page);
+        let visible = result.items.filter((item) => !localIds.has(item.id));
+        // Keep paging when an entire page is already installed, so scrolling can continue.
+        while (!visible.length && result.page < result.totalPages) {
+          result = await searchWorkshop(term, hideAnime, false, result.page + 1);
+          visible = result.items.filter((item) => !localIds.has(item.id));
+        }
         if (active) {
-          setItems((current) => page === 1 ? result.items : [...current, ...result.items.filter((item) => !current.some((existing) => existing.id === item.id))]);
+          setItems((current) => page === 1 ? visible : [...current, ...visible.filter((item) => !current.some((existing) => existing.id === item.id))]);
           setTotalPages(result.totalPages);
+          setLastPage(result.page);
+          
         }
       } catch (e) {
         if (active) { setItems([]); setError(e instanceof Error ? e.message : "Search failed"); }
@@ -326,7 +336,7 @@ export default function Command() {
     writeFileSync(PERFORMANCE_STATE, `${mode}\n`);
     setPerformance(mode);
   };
-  const loadMore = () => { if (!loading && page < totalPages) setPage((current) => current + 1); };
+  const loadMore = () => { if (!loading && lastPage < totalPages) setPage(lastPage + 1); };
   const handleSelectionChange = (id: string) => {
     const selectedIndex = items.findIndex((item) => item.id === id);
     if (items.length >= GRID_COLUMNS && selectedIndex >= items.length - GRID_COLUMNS) loadMore();
