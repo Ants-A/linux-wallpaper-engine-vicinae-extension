@@ -92,8 +92,12 @@ preview_of() {
 
 render_wallpaper_frame() {   # $1 = wallpaper folder; render natively at output resolution
   local dir="$1" monitor render pid
+  # Keep the fullscreen watcher from killing the screenshot process.
+  local lock_fd
+  exec {lock_fd}>"$HOME/.cache/wpengine-render.lock"
+  flock -x "$lock_fd" || return 1
   mapfile -t MONITORS < <(detect_monitors)
-  [ ${#MONITORS[@]} -gt 0 ] || return 1
+  [ ${#MONITORS[@]} -gt 0 ] || { exec {lock_fd}>&-; return 1; }
   monitor="${MONITORS[0]}"
   render="$FRAME.render.png"
   rm -f "$render"
@@ -109,6 +113,7 @@ render_wallpaper_frame() {   # $1 = wallpaper folder; render natively at output 
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
       mv "$render" "$FRAME"
+      exec {lock_fd}>&-
       return 0
     fi
     kill -0 "$pid" 2>/dev/null || break
@@ -117,6 +122,7 @@ render_wallpaper_frame() {   # $1 = wallpaper folder; render natively at output 
   kill "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
   rm -f "$render"
+  exec {lock_fd}>&-
   return 1
 }
 
