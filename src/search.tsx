@@ -311,7 +311,7 @@ export default function Command() {
         let result = await searchWorkshop(term, hideAnime, false, page);
         let visible = result.items.filter((item) => !localIds.has(item.id));
         // Keep paging when an entire page is already installed, so scrolling can continue.
-        while (!visible.length && result.page < result.totalPages) {
+        while (!visible.length && result.page < result.totalPages && active) {
           result = await searchWorkshop(term, hideAnime, false, result.page + 1);
           visible = result.items.filter((item) => !localIds.has(item.id));
         }
@@ -319,7 +319,6 @@ export default function Command() {
           setItems((current) => page === 1 ? visible : [...current, ...visible.filter((item) => !current.some((existing) => existing.id === item.id))]);
           setTotalPages(result.totalPages);
           setLastPage(result.page);
-          
         }
       } catch (e) {
         if (active) { setItems([]); setError(e instanceof Error ? e.message : "Search failed"); }
@@ -339,7 +338,7 @@ export default function Command() {
   const loadMore = () => { if (!loading && lastPage < totalPages) setPage(lastPage + 1); };
   const handleSelectionChange = (id: string) => {
     const selectedIndex = items.findIndex((item) => item.id === id);
-    if (items.length >= GRID_COLUMNS && selectedIndex >= items.length - GRID_COLUMNS) loadMore();
+    if (selectedIndex >= 0 && selectedIndex >= items.length - GRID_COLUMNS) loadMore();
   };
 
   return (
