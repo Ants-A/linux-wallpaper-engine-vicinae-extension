@@ -104,7 +104,7 @@ render_wallpaper_frame() {   # $1 = wallpaper folder; render natively at output 
   pkill -x linux-wallpaper 2>/dev/null || true
   # Cover the capture surface with a still image while the engine renders.
   # A separate bottom-layer daemon stays above the background-layer capture.
-  namespace="-capture-$$"
+  namespace="capture-$$"
   cover_image="$FRAME"
   [ -s "$cover_image" ] || cover_image=$(preview_of "$dir")
   awww-daemon --layer bottom --namespace "$namespace" --no-cache \
