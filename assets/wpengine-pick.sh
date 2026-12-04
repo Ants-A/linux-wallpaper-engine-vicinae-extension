@@ -91,7 +91,7 @@ preview_of() {
 }
 
 render_wallpaper_frame() {   # $1 = wallpaper folder; render natively at output resolution
-  local dir="$1" monitor render pid
+  local dir="$1" monitor render pid cover_pid cover_image namespace cover_ready=0
   # Keep the fullscreen watcher from killing the screenshot process.
   local lock_fd
   exec {lock_fd}>"$HOME/.cache/wpengine-render.lock"
@@ -102,8 +102,30 @@ render_wallpaper_frame() {   # $1 = wallpaper folder; render natively at output 
   render="$FRAME.render.png"
   rm -f "$render"
   pkill -x linux-wallpaper 2>/dev/null || true
+  # Cover the capture surface with a still image while the engine renders.
+  # A separate bottom-layer daemon stays above the background-layer capture.
+  namespace="-capture-$$"
+  cover_image="$FRAME"
+  [ -s "$cover_image" ] || cover_image=$(preview_of "$dir")
+  awww-daemon --layer bottom --namespace "$namespace" --no-cache \
+    >"$HOME/.cache/wpengine-cover.log" 2>&1 &
+  cover_pid=$!
+  for _ in $(seq 1 40); do
+    if awww img --namespace "$namespace" "$cover_image" --transition-type none >/dev/null 2>&1; then
+      cover_ready=1
+      break
+    fi
+    kill -0 "$cover_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  if [ "$cover_ready" -ne 1 ]; then
+    kill "$cover_pid" 2>/dev/null || true
+    wait "$cover_pid" 2>/dev/null || true
+    exec {lock_fd}>&-
+    return 1
+  fi
   local -a args=(--assets-dir "$ASSETS" --silent --fps 30)
-  args+=(--screenshot "$render" --screenshot-delay 30 \
+  args+=(--layer background --screenshot "$render" --screenshot-delay 0 \
     --screen-root "$monitor" --scaling "$SCALING" --bg "$dir")
   linux-wallpaperengine "${args[@]}" \
     >"$HOME/.cache/wpengine-render.log" 2>&1 &
@@ -113,6 +135,9 @@ render_wallpaper_frame() {   # $1 = wallpaper folder; render natively at output 
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
       mv "$render" "$FRAME"
+      awww img "$FRAME" --transition-type none
+      kill "$cover_pid" 2>/dev/null || true
+      wait "$cover_pid" 2>/dev/null || true
       exec {lock_fd}>&-
       return 0
     fi
@@ -122,6 +147,8 @@ render_wallpaper_frame() {   # $1 = wallpaper folder; render natively at output 
   kill "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
   rm -f "$render"
+  kill "$cover_pid" 2>/dev/null || true
+  wait "$cover_pid" 2>/dev/null || true
   exec {lock_fd}>&-
   return 1
 }
@@ -134,7 +161,6 @@ apply() {   # $1 = wallpaper folder
   printf '%s\n' "$performance" > "$PERF_STATE"
   if [ -n "$real" ]; then
     if render_wallpaper_frame "$dir"; then
-      command -v awww >/dev/null && awww img "$FRAME" --transition-type none
       matugen image "$FRAME" --source-color-index 0
     else
       echo "Could not render a native-resolution frame; keeping the current awww image" >&2
