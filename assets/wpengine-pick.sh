@@ -202,7 +202,7 @@ if [ "$1" = "--restore" ]; then
     launch "$dir" "$(cat "$MODE_STATE" 2>/dev/null)" "$performance"
     result=$?
     if [ -n "$cover_pid" ]; then
-      ( sleep 10; kill "$cover_pid" 2>/dev/null || true ) >/dev/null 2>&1 &
+      ( sleep 2; kill "$cover_pid" 2>/dev/null || true ) >/dev/null 2>&1 &
     fi
     exit "$result"
   fi
