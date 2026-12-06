@@ -50,10 +50,11 @@ detect_monitors() {
 launch() {   # $1 = wallpaper folder
   local mode="${2:-$(cat "$MODE_STATE" 2>/dev/null)}"
   local performance="${3:-$(cat "$PERF_STATE" 2>/dev/null)}"
+  pkill -CONT -x linux-wallpaper 2>/dev/null || true
   pkill -x linux-wallpaper 2>/dev/null
   mapfile -t MONITORS < <(detect_monitors)
   [ ${#MONITORS[@]} -eq 0 ] && { echo "No monitors detected" >&2; return 1; }
-  args=(--assets-dir "$ASSETS" --silent)
+  args=(--assets-dir "$ASSETS" --silent --layer background)
   case "$performance" in
     low) args+=(--fps 15) ;;
     high) args+=(--fps 60) ;;
@@ -183,7 +184,27 @@ if [ "$1" = "--restore" ]; then
     pkill -x linux-wallpaper 2>/dev/null || true
     [ -s "$FRAME" ] && awww img "$FRAME" --transition-type none
   else
+    # Keep a still image above the engine while its new surface initializes.
+    cover_image="$FRAME"
+    [ -s "$cover_image" ] || cover_image=$(preview_of "$dir")
+    cover_pid=""
+    if [ -n "$cover_image" ] && [ -s "$cover_image" ]; then
+      namespace="restore-$$"
+      awww-daemon --layer bottom --namespace "$namespace" --no-cache \
+        >"$HOME/.cache/wpengine-cover.log" 2>&1 &
+      cover_pid=$!
+      for _ in $(seq 1 40); do
+        awww img --namespace "$namespace" "$cover_image" --transition-type none >/dev/null 2>&1 && break
+        kill -0 "$cover_pid" 2>/dev/null || break
+        sleep 0.05
+      done
+    fi
     launch "$dir" "$(cat "$MODE_STATE" 2>/dev/null)" "$performance"
+    result=$?
+    if [ -n "$cover_pid" ]; then
+      ( sleep 10; kill "$cover_pid" 2>/dev/null || true ) >/dev/null 2>&1 &
+    fi
+    exit "$result"
   fi
   exit $?
 fi
