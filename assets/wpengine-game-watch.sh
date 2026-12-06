@@ -4,7 +4,7 @@ PICK="$HOME/Projects/Wallpaper-Engine-Linux/assets/wpengine-pick.sh"
 was_fullscreen=0
 last_restore=0
 restore_attempted=0
-while sleep 1; do
+while sleep 0.25; do
   instances=$(hyprctl instances -j 2>/dev/null) || continue
   signature=$(jq -r '.[0].instance // empty' <<<"$instances" 2>/dev/null)
   display=$(jq -r '.[0].wl_socket // empty' <<<"$instances" 2>/dev/null)
