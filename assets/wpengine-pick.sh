@@ -136,7 +136,11 @@ render_wallpaper_frame() {   # $1 = wallpaper folder; render natively at output 
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
       mv "$render" "$FRAME"
+      # Fade the cover itself: it sits above both the capture and the normal
+      # wallpaper surface, so a transition on the background would be hidden.
       awww img "$FRAME" --transition-type none
+      awww img --namespace "$namespace" "$FRAME" --transition-type fade --transition-duration 1
+      sleep 1
       kill "$cover_pid" 2>/dev/null || true
       wait "$cover_pid" 2>/dev/null || true
       exec {lock_fd}>&-
