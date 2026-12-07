@@ -91,8 +91,9 @@ preview_of() {
   ls "$dir"/preview.* 2>/dev/null | head -n1
 }
 
-render_wallpaper_frame() {   # $1 = wallpaper folder; render natively at output resolution
-  local dir="$1" monitor render pid cover_pid cover_image namespace cover_ready=0
+render_wallpaper_frame() {   # render a frame and start the wallpaper behind the transition
+  local dir="$1" mode="$2" performance="$3" monitor render pid cover_pid cover_image namespace cover_ready=0
+  local theme_pid launch_result=0
   # Keep the fullscreen watcher from killing the screenshot process.
   local lock_fd
   exec {lock_fd}>"$HOME/.cache/wpengine-render.lock"
@@ -140,11 +141,19 @@ render_wallpaper_frame() {   # $1 = wallpaper folder; render natively at output 
       # wallpaper surface, so a transition on the background would be hidden.
       awww img "$FRAME" --transition-type none
       awww img --namespace "$namespace" "$FRAME" --transition-type fade --transition-duration 1
+      # Start the live surface and theme generation while the cover is fading.
+      # Neither child should keep the render lock after this function returns.
+      ( exec {lock_fd}>&-; matugen image "$FRAME" --source-color-index 0 ) &
+      theme_pid=$!
+      if [ "$performance" != "potato" ]; then
+        ( exec {lock_fd}>&-; launch "$dir" "$mode" "$performance" ) || launch_result=$?
+      fi
       sleep 1
       kill "$cover_pid" 2>/dev/null || true
       wait "$cover_pid" 2>/dev/null || true
       exec {lock_fd}>&-
-      return 0
+      wait "$theme_pid" || true
+      return "$launch_result"
     fi
     kill -0 "$pid" 2>/dev/null || break
     sleep 0.25
@@ -165,8 +174,8 @@ apply() {   # $1 = wallpaper folder
   printf '%s\n' "$mode" > "$MODE_STATE"
   printf '%s\n' "$performance" > "$PERF_STATE"
   if [ -n "$real" ]; then
-    if render_wallpaper_frame "$dir"; then
-      matugen image "$FRAME" --source-color-index 0
+    if render_wallpaper_frame "$dir" "$mode" "$performance"; then
+      return 0
     else
       echo "Could not render a native-resolution frame; keeping the current awww image" >&2
     fi
